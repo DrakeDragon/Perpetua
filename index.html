@@ -189,10 +189,10 @@ function eraVis(e) { if (e < NE) return e - NANC; const k = e - NE; return k < 5
 // distance needed per era is calibrated against the economy (see tools/calibrate)
 // Minimum distance per era: the fastest engine the era allows, running for ERA_DAYS days.
 // So even a perfect player needs about ERA_DAYS days per era; ordinary play is slower.
-const ERA_DAYS = [4, 8, 12, 14];   // later eras: 14 days each
+const ERA_DAYS = [.07, 1.2, 4, 7, 10, 13, 14];   // later eras: 14 days each
 const _EK = [0];
 function eraKm(i) {
-  while (_EK.length <= i) { const e = _EK.length - 1; _EK.push(_EK[e] + (e >= NE ? engineSpeed(100) * (1 + .05 * (5 * e + 4 - 100)) * 90 : SPD0 * Math.pow(SPD_G, 5 * e + 4) * (ERA_DAYS[e] || 14)) * 2.1 * 86400); }
+  while (_EK.length <= i) { const e = _EK.length - 1; _EK.push(_EK[e] + (e >= NE ? engineSpeed(100) * (1 + .05 * (5 * e + 4 - 100)) * 90 : SPD0 * Math.pow(SPD_G, 5 * e + 4) * (ERA_DAYS[e] || 14)) * 1.3 * 86400); }
   return _EK[i];
 }
 function eraName(i) { return i < NE ? ERAS[i].n : 'Epoch ' + (i - NE + 2); }
@@ -253,7 +253,7 @@ function T(id, name, era, cf, rate, o) {
   o = o || {}; era += _off;
   const t = Object.assign({ id, name, era, cf, rate, house: 0, food: 0, gm: 0, spd: 0, cat: 'work', roof: 'vent', c: ['#a8472b', '#d9b36a', '#3a2a1e'], motif: 'seats', d: '' }, o);
   t.cost = 15 * Math.pow(9, era) * cf;
-  t.inc = t.cost * rate * RATE_K;
+  t.inc = t.cost * rate * RATE_K / (1 + .8 * era);
   CARS.push(t); CAR[id] = t;
 }
 
@@ -542,9 +542,11 @@ T('absolute', 'Absolute Archive', 14, 3.9, 0.2, { cat: 'work', motif: 'absolute'
 T('endlessfeast', 'Endless Feast', 14, 4.2, 0.09, { food: 700, cat: 'food', motif: 'endlessfeast', c: ['#ffd060','#ff60a0','#180c10'], roof: 'beam', d: 'A table without an end.' });
 T('infiniteloft', 'Infinite Loft', 14, 4.6, 0.02, { house: 2000, cat: 'house', motif: 'infiniteloft', c: ['#a080ff','#40f0ff','#0c0820'], roof: 'ring', d: 'A bedroom bigger than the universe.' });
 const GROW = 1.14;           // new-car cost growth per car already owned
-function buildCost(typeId, n) { return CAR[typeId].cost * Math.pow(GROW, n) * techDisc(); }
+function carCap(e) { e = e == null ? (G ? G.era : 0) : e; return 16 + 25 * Math.min(e, 19) + (e >= 20 ? 150 * (e - 19) : 0); }
+function eraCostK() { if (!G || G.era < 1) return 1; return Math.max(G.era > 13 ? .12 : 1, 28 * Math.pow(.62, Math.max(0, G.era - 6))); }
+function buildCost(typeId, n) { return CAR[typeId].cost * Math.pow(GROW, n) * techDisc() * eraCostK(); }
 const UP_G = 1.7, INC_G = 1.45;   // per upgrade: cost x1.55, income x1.45 (five upgrades ~ one era step)
-function upCost(typeId, lv) { return CAR[typeId].cost * 2.2 * Math.pow(UP_G, lv - 1) * techDisc(); }
+function upCost(typeId, lv) { return CAR[typeId].cost * 2.2 * Math.pow(UP_G, lv - 1) * techDisc() * eraCostK(); }
 function carInc(typeId, lv) { return CAR[typeId].inc * Math.pow(INC_G, lv - 1); }
 function carHouse(typeId, lv) { return CAR[typeId].house * Math.pow(INC_G, lv - 1); }
 function carFood(typeId, lv) { return CAR[typeId].food * Math.pow(INC_G, lv - 1); }
@@ -2726,6 +2728,7 @@ function buyCar(id, q) {
   const T = CAR[id]; if (!T || !unlocked(T)) return 0;
   let bought = 0;
   for (let i = 0; i < q; i++) {
+    if (G.cars.length >= carCap()) { if (!bought) toast('Your train is full (' + carCap() + ' cars). It can grow longer in the next era.'); break; }
     const cost = buildCost(id, G.cars.length); if (G.cr < cost) break;
     G.cr -= cost; const car = { t: id, lv: 1, e: G.era, drop: 0 };
     if (G.place === 'front') { RT.sh = (RT.sh || 0) + PITCH; RT.shN = (RT.shN || 0) + 1; G.cars.unshift(car); if (RT.sel >= 0) RT.sel++; }
@@ -3390,7 +3393,7 @@ body.hc .row,body.hc .card{border:2px solid #8fb0cc}
 
 // ---------- persistent extra state ----------
 function XS() {
-  const d = { log: [], stg: 0, boss: {}, bossCd: 0, exp: [], relics: {}, leader: null, ldEra: -1, lg: { lp: 0, runs: 0, perks: {} }, t: 0, ev: 15, evMul: 1, evT: 0, cargo: {}, cost: {}, trades: 0, profit: 0, mg: 0, mgStop: -1, evN: 0, photos: 0, tech: {}, ach: {}, seenStop: 0, lastStop: -1 };
+  const d = { log: [], stg: 0, boss: {}, bossCd: 0, exp: [], relics: {}, leader: null, ldEra: -1, lg: { lp: 0, runs: 0, perks: {} }, t: 0, ev: 15, evMul: 1, evT: 0, cargo: {}, cost: {}, trades: 0, profit: 0, mg: 0, mgStop: -1, evN: 0, photos: 0, tech: {}, ach: {}, seenStop: 0, lastStop: -1, fuelT: 0, toll: {} };
   if (!G.x) G.x = d; else for (const k in d) if (G.x[k] === undefined) G.x[k] = d[k];
   return G.x;
 }
@@ -3423,7 +3426,7 @@ function techLv(id) { return (G && G.x && G.x.tech && G.x.tech[id]) || 0; }
 function techDisc() { return Math.pow(.96, techLv('eng')) * (1 + ld('cost')); }
 function extraMult() { const x = G && G.x; if (!x) return 1; return (1 + .1 * techLv('metal')) * (x.evT > 0 ? x.evMul : 1) * (1 + ld('inc')) * (1 + .004 * relicN()) * (1 + .02 * bossN()) * (1 + .03 * lpT()) * (1 + .05 * perk('crew')); }
 function techCost(id) { return Math.max(300, income() * 600) * Math.pow(2.2, techLv(id)) * Math.pow(.94, perk('fast')); }
-function techGate(l) { return l * 2; }
+function techGate(l) { return (l - 1) * 2; }
 function tabTech() {
   XS(); let h = '<div class="hint">Research makes the whole train stronger. Each level costs more, and later levels need a later era.</div>';
   for (const t of TECH) {
@@ -3678,12 +3681,18 @@ function collectExp(i) {
 function maxedCar(i) { const c = G.cars[i]; return absLv(c.e, c.lv) >= MAXL || carLocked(i); }
 function readiness() { let d = 0; const n = G.cars.length + 1; for (let i = 0; i < G.cars.length; i++) if (maxedCar(i)) d++; if (G.eng >= MAXL || engLocked()) d++; return { d, n }; }
 function eraReady() { const r = readiness(); return r.d >= r.n; }
-function bossBlocks() { const x = XS(); return !(x.boss[G.era] && eraReady()); }
+function bossBlocks() { const x = XS(); return !(x.boss[G.era] && eraReady() && techOk() && tollPaid()); }
+function techTotal() { return TECH.reduce((a, t) => a + techLv(t.id), 0); }
+function techNeed(e) { return e >= NE ? 40 : Math.min(40, Math.ceil(3 * (Math.floor(e / 2) + 1))); }
+function techOk() { return techTotal() >= techNeed(G.era); }
+function tollCost() { return Math.max(100, income() * 3600 * (1.5 + 1.5 * Math.min(G.era, 24))); }
+function tollPaid() { return !!XS().toll[G.era]; }
 const BOSSES = [['🐅', 'Sabertooth Alpha'], ['🐍', 'The Sand Serpent'], ['🗡️', 'Champion of the Arena'], ['🐉', 'Drake of the Keep'], ['🐙', 'Kraken of the Deep'], ['🚂', 'Rogue Locomotive'], ['🤖', 'Clockwork Titan'], ['🎈', 'The Phantom Zeppelin'], ['☢️', 'Mutant Behemoth'], ['👾', 'Arcade Overlord'], ['🧠', 'Rogue AI Core'], ['🔥', 'Wildfire Colossus'], ['🪱', 'Martian Sandworm'], ['🌌', 'Void Leviathan'], ['⏳', 'Clockwork Devourer'], ['🦠', 'Xeno Hive Mind'], ['☀️', 'The Star Eater'], ['🕳️', 'The Galactic Maw'], ['🪞', 'Mirror Tyrant'], ['✨', 'The Final Dream']];
 function bossInfo(e) { return e < BOSSES.length ? BOSSES[e] : ['🌠', 'Epoch Guardian ' + (e - BOSSES.length + 1)]; }
 function bossGate() {
   const k = G.era; if (eraReady()) { if (!XS().boss[k] && RT.bossAsk !== k) { RT.bossAsk = k; ovWhenFree(bossIntro); } }
-  else if (RT.waitAsk !== k) { RT.waitAsk = k; toast('The next era waits, but your people are not ready. Fully upgrade every car and the engine.'); }
+  else if (RT.waitAsk !== k) { RT.waitAsk = k; toast('The next era waits. Open Explore to see what is still needed.'); }
+  if (eraReady() && XS().boss[k] && (!techOk() || !tollPaid()) && RT.gateAsk !== k) { RT.gateAsk = k; toast('The gateway is closed: ' + (!techOk() ? 'more research is needed' : 'the gateway toll is unpaid') + '. Open Explore.'); }
 }
 function bossIntro() { const B = bossInfo(G.era); ovShow('<h2>' + B[0] + ' ' + B[1] + '</h2><p>A great danger blocks the track to the next era. Beat it to continue.</p><button class="ob" data-ov="fight">⚔ Fight!</button><button class="ob g" data-ov="close">Later</button>'); say(B[1] + ' blocks the track.'); OVH.fight = bossFight; }
 function bossFight() {
@@ -3740,8 +3749,7 @@ function rebirth() {
 // ---------- explore tab ----------
 function tabExplore() {
   const x = XS(), r = readiness(), B = bossInfo(G.era), done = !!x.boss[G.era], ready = r.d >= r.n, cd = x.bossCd > Date.now();
-  let h = '<h3>Next era: ' + esc(eraName(G.era + 1)) + '</h3><div class="card" style="display:block"><div class="nm">Readiness: ' + r.d + ' / ' + r.n + ' fully upgraded</div><div class="bar" style="position:relative;height:.9em;background:#0a1118;border:1px solid var(--ln);border-radius:.5em;margin:.4em 0"><div style="position:absolute;left:0;top:0;bottom:0;width:' + (100 * r.d / r.n) + '%;background:var(--br);border-radius:.5em"></div></div>' +
-    '<div class="ds">To enter the next era, every car and the engine must reach the top tier of this era, and the train must reach the end of it. Then beat the era boss.' + (ready ? ' <b>Your people are ready.</b>' : '') + '</div></div>' +
+  let h = '' +
     '<div class="card" style="display:block"><div class="nm">' + B[0] + ' ' + B[1] + (done ? ' ✔ defeated' : '') + '</div><div class="ds">' + (done ? 'Already beaten this era.' : 'The boss of this era. Win for credits, a relic and +2% income.') + '</div>' + (done ? '' : '<div class="ctl" style="margin-top:.4em"><button class="mini" data-act="fight">' + (cd ? 'Recovering...' : '⚔ Fight the boss') + '</button></div>') + '</div>';
   h += '<h3>Expeditions (' + x.exp.length + ' / ' + expSlots() + ' parties out)</h3><div class="hint">Send people out to explore. They return later with credits and relics, even while you are away. More cars and Lore research give more parties.</div>';
   x.exp.forEach((p, i) => { const t = EXPT.find(e => e.id === p.k), left = Math.max(0, (p.end - Date.now()) / 1000); h += '<div class="row"><div style="font-size:2em">' + t.ic + '</div><div class="ci"><div class="nm">' + t.n + '</div><div class="ds" data-end="' + p.end + '">' + (left > 0 ? 'Back in ' + fmtTime(left) : 'Returned!') + '</div></div><button class="btn ' + (left <= 0 ? 'can' : '') + '" data-act="exc:' + i + '"><b>' + (left <= 0 ? 'Collect' : '...') + '</b></button></div>'; });
@@ -3780,7 +3788,7 @@ updateExtra = function (dt) {
   _x2 += dt; if (_x2 < .5) return; _x2 = 0;
   const si2 = settlementStage(G.pop).i; if (si2 > x.stg) logMs('The settlement grew into a ' + settlementStage(G.pop).n); x.stg = si2;
   let chip = $('hRdy'); if (!chip) { chip = document.createElement('span'); chip.className = 'chip'; chip.id = 'hRdy'; $('hPop').parentNode.appendChild(chip); }
-  const r = readiness(), ready = r.d >= r.n; chip.textContent = ready ? (x.boss[G.era] ? '✔ Ready for the next era' : '⚔ Boss waits ahead') : '⬆ ' + r.d + '/' + r.n + ' upgraded';
+  const r = readiness(), ready = r.d >= r.n; chip.textContent = roadChip(); if (!chip._c) { chip._c = 1; chip.style.cursor = 'pointer'; chip.addEventListener('click', () => setTab('explore')); }
   for (let i = x.exp.length - 1; i >= 0; i--) { const p = x.exp[i]; if (!p.n && p.end <= Date.now()) { p.n = 1; const t = EXPT.find(e => e.id === p.k); toast(t.ic + ' A party has returned. Open Explore to collect.'); if (RT.tab === 'explore') dirty.panel = true; } }
   document.querySelectorAll('[data-end]').forEach(e => { const l = (+e.dataset.end - Date.now()) / 1000; if (l > 0) e.textContent = 'Back in ' + fmtTime(l); });
 };
@@ -3921,7 +3929,7 @@ function nextGoal() {
   let best = -1, bc = Infinity;
   for (let i = 0; i < G.cars.length; i++) { if (carLocked(i)) continue; const c = carUpCost(i); if (c < bc) { bc = c; best = i; } }
   const ec = engLocked() ? Infinity : engineUpCost(G.eng); let txt = '';
-  if (ec < bc) { bc = ec; txt = 'Engine'; } else if (best >= 0) txt = '#' + (best + 1) + ' ' + CAR[G.cars[best].t].name; else return 'Beat the boss or research tech to go on';
+  if (ec < bc) { bc = ec; txt = 'Engine'; } else if (best >= 0) txt = '#' + (best + 1) + ' ' + CAR[G.cars[best].t].name; else return '🛒 Nothing to upgrade: build more cars or research';
   const inc = Math.max(1e-9, income()), need = bc - G.cr;
   return need <= 0 ? '⬆ Upgrade ' + txt + ' now!' : '⏱ ' + txt + ' upgrade ' + (need / inc < 1 ? 'in a moment' : 'in ' + fmtTime(need / inc));
 }
@@ -3982,11 +3990,26 @@ const _tabCars11 = TABS.cars; TABS.cars = function () {
   return note + _tabCars11();
 };
 
+
+// ---------- in-game guide ----------
+function guideHtml() {
+  return '<h2>❓ How to play</h2>' +
+  '<p><b>Goal:</b> carry your clan through history on an endless train, from the Stone Age to the far future. Every era changes how everything looks.</p>' +
+  '<p><b>1. Earn credits 🪙.</b> Cars earn them on their own, even when the game is closed. Tap the engine for a boost.</p>' +
+  '<p><b>2. Build ➜ Upgrade.</b> <b>Build</b> tab adds cars (the train has a length limit that grows each era). <b>Cars</b> tab upgrades them. <b>Engine</b> tab upgrades the engine.</p>' +
+  '<p><b>3. To reach the next era you need all five:</b><br>⬆ every car and the engine fully upgraded<br>🔬 enough research levels (<b>Tech</b> tab)<br>⚔ beat the era boss (<b>Explore</b> tab)<br>🛤 travel the distance (the train does this itself)<br>🪙 the last step: pay the gateway toll, a big pile of credits, so <b>save up while you travel</b>.</p>' +
+  '<p>The <b>Explore</b> tab always shows a "Right now" card telling you the one thing to do next. The top bar chip shows the same thing.</p>' +
+  '<p><b>Wait too long?</b> Spend credits on <b>Express Rail</b> (jumps the train ahead) or <b>Fuel</b> (+25% speed) in the Explore tab.</p>' +
+  '<p><b>Extras:</b> Trade routes and stations (Trade tab), expeditions, daily goals, events, achievements, leaders, and rebirth for permanent bonuses. Tap people on the roofs to meet them.</p>' +
+  '<p><b>Text too small?</b> Use <b>A+</b> on the scene or More ➜ Text size. Sound is off until you turn it on.</p>' +
+  '<button class="ob" data-ov="close">Got it</button>';
+}
+
 // ---------- first-time welcome ----------
 setTimeout(() => {
   try {
     const x = XS(); if (navigator.webdriver) return; if (x.welcomed || G.cars.length > 3 || x.t > 120) { x.welcomed = 1; return; } x.welcomed = 1;
-    ovWhenFree(() => ovShow('<h2>🚂 Welcome aboard</h2><p>You lead a small clan riding an endless train through all of history, from the Stone Age to the far future.</p><p><b>Tap</b> the engine to stoke it. <b>Build</b> and <b>upgrade</b> cars to earn credits. <b>Tap</b> people on the roofs to meet them. Trade at stations, send expeditions, and beat each era\'s boss to move on.</p><p>Text too small? Use <b>A+</b> on the scene, or More, then Text size.</p><button class="ob" data-ov="close">Let\'s go</button>'));
+    ovWhenFree(() => ovShow('<h2>🚂 Welcome aboard</h2><p>You lead a small clan riding an endless train through all of history, from the Stone Age to the far future.</p><p><b>Tap</b> the engine to stoke it. <b>Build</b> and <b>upgrade</b> cars to earn credits. <b>Tap</b> people on the roofs to meet them. Trade at stations, send expeditions, and beat each era\'s boss to move on.</p><p>Lost? Open <b>Explore</b>: it always says what to do next, and has a <b>How to play</b> button. Text too small? Use <b>A+</b> on the scene.</p><button class="ob" data-ov="close">Let\'s go</button>'));
   } catch (e) { }
 }, 2500);
 
@@ -4063,6 +4086,73 @@ function drawRoofSig(c, x, y, car, i, t, night) {
     switch (v % 11) { case 1: R_(tx, ty, 1, 1, TP); break; case 2: R_(tx - 1, ty, 3, 1, TP); break; case 3: R_(tx, ty - 1, 1, 2, TP); break; case 4: R_(tx - 1, ty, 1, 1, TP); R_(tx + 1, ty, 1, 1, TP); break; case 5: R_(tx - 1, ty + 1, 3, 1, TP); R_(tx, ty, 1, 1, TP); break; case 6: R_(tx, ty, 2, 2, TP); break; case 7: R_(tx - 1, ty, 1, 1, TP); R_(tx, ty - 1, 1, 1, TP); R_(tx + 1, ty, 1, 1, TP); break; case 8: R_(tx, ty, 1, 1, f ? TP : 'rgba(0,0,0,0)'); R_(tx + 2, ty + 1, 1, 1, TP); break; case 9: R_(tx - 1, ty, 1, 3, TP); break; case 10: R_(tx - 1, ty, 3, 1, TP); R_(tx, ty - 1, 1, 3, TP); break; } }
   if (sx >= 9) { c.fillStyle = hsl(hue, 90, 65); c.globalAlpha = .03 + .03 * f; c.fillRect(bx + 1, y - 10, 6, 10); c.globalAlpha = 1; }
 }
+
+
+// ---------- the road to the next era: one clear, always-visible path ----------
+function roadPlan() {
+  const r = readiness(), x = XS(), nk = eraKm(G.era + 1), pk = eraKm(G.era), rem = Math.max(0, nk - G.km), sp = Math.max(1e-9, speedKm() / Math.max(1, boostEff()));
+  return { r, x, nk, pk, rem, sp, eta: rem / sp, upOk: r.d >= r.n, techOk: techOk(), tollOk: tollPaid(), kmOk: G.km >= nk * (1 - 1e-9), bossOk: !!x.boss[G.era] };
+}
+function roadChip() {
+  const q = roadPlan();
+  if (!q.upOk) return '⬆ Upgrade cars: ' + q.r.d + '/' + q.r.n;
+  if (!q.techOk) return '🔬 Research: ' + techTotal() + '/' + techNeed(G.era) + ' levels';
+  if (!q.bossOk) return '⚔ Beat the boss to go on';
+  if (!q.kmOk) return '🛤 Next era in ' + fmtTime(q.eta);
+  if (!q.tollOk) return '🪙 Pay the gateway toll';
+  return '✔ Entering the next era';
+}
+function stepRow(ok, ic, title, pct, sub) {
+  return '<div class="card" style="display:block;border-left:.35em solid ' + (ok ? '#9ab4d8' : 'var(--br)') + '"><div class="nm">' + (ok ? '✔ ' : ic + ' ') + title + '</div>' +
+    '<div class="bar" style="position:relative;height:.8em;background:#0a1118;border:1px solid var(--ln);border-radius:.5em;margin:.4em 0"><div style="position:absolute;left:0;top:0;bottom:0;width:' + Math.max(0, Math.min(100, pct)) + '%;background:' + (ok ? '#9ab4d8' : 'var(--br)') + ';border-radius:.5em"></div></div><div class="ds">' + sub + '</div></div>';
+}
+function fuelCost() { return Math.max(50, income() * 1800); }
+function expressCost() { return Math.max(50, income() * 7200); }
+function roadHtml() {
+  const q = roadPlan(), x = q.x, B = bossInfo(G.era), nn = esc(eraName(G.era + 1)), span = Math.max(1, q.nk - q.pk), done = Math.min(span, Math.max(0, G.km - q.pk)), tc = tollCost(), tn = techNeed(G.era), tt = techTotal();
+  let now;
+  if (!q.upOk) now = 'Upgrade your cars and engine. Open the <b>Cars</b> tab. Cars that say "next era" count as done.';
+  else if (!q.techOk) now = 'Research is the gateway: you need <b>' + tn + ' research levels</b> in total (you have ' + tt + '). Open the <b>Tech</b> tab.';
+  else if (!q.bossOk) now = 'Beat the boss. Tap <b>Fight</b> below.';
+  else if (!q.kmOk) now = 'Next: travel. <b>' + fmtKm(q.rem) + ' km, about ' + fmtTime(q.eta) + '</b> to go. Meanwhile keep saving credits: the last step is the toll. You can <b>buy distance with credits</b> below (Express Rail) or wait, and the train keeps going while the game is closed.';
+  else if (!q.tollOk) now = 'Pay the <b>gateway toll</b> (' + fmt(tc) + ' 🪙) as the final step to open the way. ' + (G.cr >= tc ? 'You can afford it now.' : 'Save up: you are ' + fmt(tc - G.cr) + ' short, about ' + fmtTime((tc - G.cr) / Math.max(1e-9, income())) + ' of income.');
+  else now = 'The gateway is open. The train is crossing into ' + nn + '.';
+  const gtxt = q.tollOk ? 'Paid.' : (fmt(tc) + ' 🪙 (about ' + fmtTime(tc / Math.max(1e-9, income())) + ' of your income). Unlocks the moment steps 1 to 3 are done, so save up while you travel.');
+  let h = '<div class="ctl"><button class="mini" data-act="guide">❓ How to play</button></div><h3>Road to ' + nn + '</h3><div class="card" style="display:block;background:#1a2a3a"><div class="nm">👉 Right now</div><div class="ds">' + now + '</div></div>' +
+    stepRow(q.upOk, '⬆', '1. Upgrade everything', 100 * q.r.d / q.r.n, q.r.d + ' of ' + q.r.n + ' cars and engine at the top tier. New cars you build also need upgrading.') +
+    stepRow(q.techOk, '🔬', '2. Research gateway', 100 * Math.min(1, tt / tn), tt + ' of ' + tn + ' research levels (all branches together). Spend credits in the Tech tab.') +
+    stepRow(q.bossOk, '⚔', '3. Beat ' + B[0] + ' ' + B[1], q.bossOk ? 100 : 0, q.bossOk ? 'Defeated.' : (q.upOk ? 'Ready to fight. See below.' : 'Unlocks once everything is upgraded.')) +
+    stepRow(q.kmOk, '🛤', '4. Travel to the end of the era', 100 * done / span, q.kmOk ? 'You have reached the end of this era.' : fmtKm(q.rem) + ' km to go at ' + fmt(q.sp) + ' km/s, about <b>' + fmtTime(q.eta) + '</b>. It keeps running while the game is closed.') +
+    stepRow(q.tollOk, '🪙', '5. Final step: pay the gateway toll', q.tollOk ? 100 : Math.min(100, 100 * G.cr / tc), gtxt) + (q.tollOk ? '' : '<div class="ctl"><button class="mini" data-act="toll">' + (G.cr >= tc ? 'Pay ' + fmt(tc) + ' 🪙' : 'Not enough credits yet') + '</button></div>');
+  if (!q.kmOk) {
+    const on = x.fuelT > Date.now(), left = on ? (x.fuelT - Date.now()) / 1000 : 0, ex = Math.min(q.rem, q.sp * 21600);
+    h += '<h3>Go faster</h3><div class="card" style="display:block"><div class="nm">🚄 Express Rail</div><div class="ds">Pay to lay fast track and jump the train ahead by 6 hours of travel (' + fmtKm(ex) + ' km). Buy it as often as you like.</div><div class="ctl" style="margin-top:.4em"><button class="mini" data-act="express">Jump ahead · ' + fmt(expressCost()) + ' 🪙</button></div></div>' +
+      '<div class="card" style="display:block"><div class="nm">⛽ Fuel stockpile</div><div class="ds">+25% train speed for 1 hour (stacks up to 6 hours). ' + (on ? 'Active for another ' + fmtTime(left) + '.' : 'Not active.') + '</div><div class="ctl" style="margin-top:.4em"><button class="mini" data-act="fuel">Buy 1 hour · ' + fmt(fuelCost()) + ' 🪙</button></div></div>' +
+      '<div class="card" style="display:block"><div class="ds">Also faster: tap the engine for a boost, build <b>Utility</b> cars that add speed (your cars give +' + Math.round(100 * D.spd) + '%), raise engine levels, and spend Legacy points after a rebirth (+' + Math.round(100 * legSpeed()) + '% now).</div></div>';
+  }
+  const todo = [];
+  if (x.exp.some(p => p.end <= Date.now())) todo.push('🧭 An expedition party is back. Collect it below.');
+  if (x.exp.length < expSlots()) todo.push('🧭 You have a free expedition slot. Send a party below.');
+  try { const s = dgState(); if (dgDone() && !s.claimed) todo.push('📅 Your daily goals are done. Claim the reward in the Train tab.'); else if (!dgDone()) todo.push('📅 Daily goals are waiting in the Train tab.'); } catch (e) { }
+  const tk = TECH.filter(t => techLv(t.id) < TMAX && G.era >= techGate(techLv(t.id) + 1) && G.cr >= techCost(t.id)); if (tk.length) todo.push('🔬 You can research ' + tk.map(t => t.n).join(', ') + ' in the Tech tab.');
+  const miss = CARS.filter(T => T.era <= G.era && !G.cars.some(c => c.t === T.id)).length; if (miss) todo.push('🚃 ' + miss + ' car type' + (miss > 1 ? 's' : '') + ' of this era are not on your train yet. Each one adds income and room.');
+  todo.push('🛒 Trade at the next station (Trade tab) and play its activity for credits.');
+  todo.push('🏺 Credits stack up while you wait. Spend them on research, expeditions, more cars, or fuel.');
+  h += '<h3>While you wait</h3><div class="card" style="display:block">' + todo.map(t => '<div class="ds" style="margin:.35em 0">' + t + '</div>').join('') + '</div>';
+  return h;
+}
+const _speedKm0 = speedKm; speedKm = function () { const x = G && G.x; return _speedKm0() * (x && x.fuelT > Date.now() ? 1.25 : 1); };
+const _extraAct9 = extraAct; extraAct = function (k, a, el, v) {
+  if (k === 'guide') { ovShow(guideHtml()); return; }
+  if (k === 'toll') { const c = tollCost(); if (tollPaid()) return; { const q = roadPlan(); if (!(q.upOk && q.techOk && q.bossOk)) { toast('Finish upgrades, research and the boss first'); return; } } if (G.cr < c) { toast('Not enough credits'); return; } G.cr -= c; XS().toll[G.era] = 1; sfx('era'); toast('🪙 Gateway toll paid'); logMs('Paid the gateway toll to ' + eraName(G.era + 1)); dirty.panel = true; return; }
+  if (k === 'express') { const c = expressCost(), q = roadPlan(); if (q.kmOk) { toast('Already at the end of the era'); return; } if (G.cr < c) { toast('Not enough credits'); return; } G.cr -= c; G.km = Math.min(q.nk * (1 - 1e-12), G.km + q.sp * 21600); sfx('up'); toast('🚄 Express Rail: the train jumped ahead'); dirty.panel = true; return; }
+  if (k === 'fuel') { const x = XS(), c = fuelCost(); if (G.cr < c) { toast('Not enough credits'); return; } if (x.fuelT > Date.now() + 5 * 3600e3) { toast('Fuel is full (6 hours)'); return; } G.cr -= c; x.fuelT = Math.max(Date.now(), x.fuelT) + 3600e3; sfx('up'); toast('⛽ Extra fuel loaded: +25% speed'); dirty.panel = true; return; }
+  return _extraAct9(k, a, el, v);
+};
+
+const _tabExplore9 = tabExplore; tabExplore = function () { return roadHtml() + _tabExplore9(); }; TABS.explore = tabExplore;
+const _tabBuild9 = TABS.build; TABS.build = function () { const n = G.cars.length, c = carCap(); return '<div class="hint">Train length: ' + n + ' / ' + c + ' cars. ' + (n >= c ? 'Full. ' : '') + 'The limit grows with every new era.</div>' + _tabBuild9(); };
+const _tabSet13 = TABS.set; TABS.set = function () { return '<div class="ctl"><button class="mini" data-act="guide">❓ How to play</button></div>' + _tabSet13(); };
 
 'use strict';
 /* =========================================================
